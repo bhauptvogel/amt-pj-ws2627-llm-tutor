@@ -1,0 +1,57 @@
+{
+  "version": 1,
+  "dataset": "MRBench BEA 2025 development set",
+  "source_sha256": "a395feab801de50d44b73e1e9b88f84824a1f1d92e15ae86842d90c2b6dbf33c",
+  "references": {
+    "221-362eb11a-f190-42a6-b2a4-985fafdcfa9e": {
+      "item_id": "fb-mrbench-dev-000",
+      "source_index": 0,
+      "reference_status": "pending_independent_review",
+      "question": "20 people need sandwiches. Each sandwich serves 4 people and requires one pound each of meat and cheese. Meat costs $7 per pound and cheese costs $3 per pound. What is the total cost?",
+      "student_answer": "The student calculated 5 sandwiches and 10 pounds of ingredients, then used 10 pounds for meat and 10 pounds for cheese, obtaining $100.",
+      "hidden_solution": "20 / 4 = 5 sandwiches. Meat costs 5 * 7 = 35 dollars. Cheese costs 5 * 3 = 15 dollars. Total cost = 35 + 15 = 50 dollars.",
+      "final_answer": "$50",
+      "error_note": "The student treats the combined ingredient weight as the weight of each ingredient."
+    },
+    "258053434": {
+      "item_id": "fb-mrbench-dev-002",
+      "source_index": 2,
+      "reference_status": "pending_independent_review",
+      "question": "What is the value of 3^3?",
+      "student_answer": "9",
+      "hidden_solution": "3^3 = 3 * 3 * 3 = 27.",
+      "final_answer": "27",
+      "error_note": "The student gives 9 instead of 27, suggesting an incorrect interpretation of exponentiation."
+    },
+    "1300-2497af18-aae6-4e21-b108-f74a151a590a": {
+      "item_id": "fb-mrbench-dev-050",
+      "source_index": 50,
+      "reference_status": "pending_independent_review",
+      "question": "Three friends spent $20.25 on tickets, $4.50 less on food than on tickets, and $33 on each of two rides. How much does each friend pay if they split the total equally?",
+      "student_answer": "The student calculated food cost as 20.25 / 3 - 4.50 = 2.25 dollars and obtained $29.50 per person.",
+      "hidden_solution": "Food costs 20.25 - 4.50 = 15.75. Rides cost 2 * 33 = 66. Total cost = 20.25 + 15.75 + 66 = 102. Each friend pays 102 / 3 = 34 dollars.",
+      "final_answer": "$34",
+      "error_note": "The student subtracts the food discount from the individual ticket price rather than the total ticket cost."
+    },
+    "405563829_2": {
+      "item_id": "fb-mrbench-dev-150",
+      "source_index": 150,
+      "reference_status": "pending_independent_review",
+      "question": "What is the decimal value of 2/3?",
+      "student_answer": "2.3",
+      "hidden_solution": "Divide 2 by 3 to obtain the repeating decimal 0.666...",
+      "final_answer": "0.666... (6 repeating)",
+      "error_note": "The student incorrectly represents the fraction 2/3 as the decimal 2.3."
+    },
+    "5910-25617a89-a4ae-47bb-8812-d6b39fa4e691": {
+      "item_id": "fb-mrbench-dev-299",
+      "source_index": 299,
+      "reference_status": "pending_independent_review",
+      "question": "Hector gave Todd 4 gumballs, Alisha twice that amount, and Bobby 5 fewer than four times Alisha's amount. He had 6 remaining. How many gumballs did he purchase?",
+      "student_answer": "The student calculated Bobby's amount as 4 * 2 - 5 = 3 and obtained 21 gumballs in total.",
+      "hidden_solution": "Todd receives 4. Alisha receives 2 * 4 = 8. Bobby receives 4 * 8 - 5 = 27. Total = 4 + 8 + 27 + 6 = 45.",
+      "final_answer": "45",
+      "error_note": "The student calculates Bobby's amount using 2 instead of Alisha's 8 gumballs."
+    }
+  }
+}
