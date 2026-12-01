@@ -109,9 +109,10 @@ that are not directly provided by MRBench.
 The five enriched references are provisional and require
 independent review.
 
-Raw data and derived real-data records are not included
-in this PR. Dataset licensing, provenance and project
-consent requirements must be resolved before redistribution.
+The supervisor approved the use of MRBench for the project.
+The original datasets and enriched references are included
+under data/raw/mrbench/ with source attribution and
+CC BY-SA 4.0 licensing information.
 
 ## 3. Reusable conversion implementation
 
@@ -161,7 +162,7 @@ Example usage:
 
     uv run python scripts/prepare_bea2025_integration.py \
         --source data/raw/mrbench/mrbench_v3_devset.json \
-        --references runs/bea2025-integration/references_v1.json \
+        --references data/raw/mrbench/references_v1.json \
         --output runs/bea2025-integration-export
 
 This command requires an existing reference annotation file.
@@ -239,7 +240,6 @@ establish reliable judge performance.
 - Independently review synthetic items and tutor responses.
 - Independently annotate the synthetic feedback pilot.
 - Review manually enriched MRBench reference fields.
-- Confirm dataset licensing and consent requirements.
 - Align multi-turn MRBench context with the feedback rubric.
 - Validate the correspondence between shared criteria and
   the original MRBench annotation definitions.
@@ -252,4 +252,3 @@ Only the question, student answer and relevant dialogue
 context should be exposed to a tutor during generation.
 Reference solutions, final answers, error notes and
 misconception metadata must remain judge-only information.
-
