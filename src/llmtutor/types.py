@@ -31,6 +31,18 @@ class ModelRequest:
 
 
 @dataclass(frozen=True, slots=True)
+class Item:
+    """One dataset record a task exposes: a stable id and the task's own payload.
+
+    The core never inspects `payload`; it only carries the item from the task's loader to
+    the task's prompt builder and response record.
+    """
+
+    item_id: str
+    payload: Any
+
+
+@dataclass(frozen=True, slots=True)
 class Usage:
     """The token counts a provider reports, never invented."""
 

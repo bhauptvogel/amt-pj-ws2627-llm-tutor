@@ -69,10 +69,17 @@ class BEA2025Example:
 
 
 def load_bea2025(path: str | Path) -> list[BEA2025Example]:
-    """Load and validate an MRBench JSON dataset."""
+    """Load and validate an MRBench JSON dataset from a path."""
     with Path(path).open(encoding="utf-8") as f:
-        data = json.load(f)
+        return _parse_examples(json.load(f))
 
+
+def load_bea2025_bytes(raw: bytes) -> list[BEA2025Example]:
+    """Load the same dataset from the bytes a run config hashed."""
+    return _parse_examples(json.loads(raw))
+
+
+def _parse_examples(data: object) -> list[BEA2025Example]:
     if not isinstance(data, list):
         raise ValueError("BEA 2025 dataset must contain a JSON list")
 

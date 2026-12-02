@@ -82,21 +82,108 @@ def test_stop_may_be_a_single_string(tmp_path: Path) -> None:
     assert load_plan(write(tmp_path, text), {}).sampling.stop == ("END",)
 
 
+TASK_CONFIG = """\
+[task]
+name = "fake"
+
+[dataset]
+path = "{items}"
+
+[[models]]
+name = "a"
+adapter = "fake"
+scenario = "ok"
+"""
+
+
 def test_dataset_is_optional(tmp_path: Path) -> None:
     assert load_plan(write(tmp_path), {}).dataset is None
 
 
 def test_dataset_is_read_and_hashed(tmp_path: Path) -> None:
     items = tmp_path / "items_v1.jsonl"
-    body = b'{"item_id": "fb-001"}\n'
+    body = b'{"item_id": "fb-001", "question": "q"}\n'
     items.write_bytes(body)
 
-    plan = load_plan(write(tmp_path, VALID + f'\n[dataset]\npath = "{items}"\n'), {})
+    plan = load_plan(write(tmp_path, TASK_CONFIG.format(items=items)), {})
 
     assert plan.dataset is not None
     assert plan.dataset.path == items
     assert plan.dataset.raw == body
     assert plan.dataset.sha256 == hashlib.sha256(body).hexdigest()
+
+
+def test_task_plan_owns_the_prompt(tmp_path: Path) -> None:
+    items = tmp_path / "items_v1.jsonl"
+    items.write_text('{"item_id": "i-1", "question": "q"}\n', encoding="utf-8")
+
+    plan = load_plan(write(tmp_path, TASK_CONFIG.format(items=items)), {})
+
+    assert plan.prompt is None
+    assert plan.task is not None
+    assert plan.task.entry.name == "fake"
+    assert plan.task.entry.settings == {}
+    assert plan.task.task.prompt_id == "fake-prompt"
+    assert plan.task.task.prompt_version == 1
+
+
+def test_task_settings_reach_the_task(tmp_path: Path) -> None:
+    items = tmp_path / "items_v1.jsonl"
+    items.write_text('{"item_id": "i-1", "question": "q"}\n', encoding="utf-8")
+    text = TASK_CONFIG.format(items=items).replace('name = "fake"', 'name = "fake"\nextra = 1')
+
+    with pytest.raises(ConfigError, match="task entry 'fake': unknown setting"):
+        load_plan(write(tmp_path, text), {})
+
+
+def test_task_and_prompt_are_mutually_exclusive(tmp_path: Path) -> None:
+    items = tmp_path / "items_v1.jsonl"
+    items.write_text('{"item_id": "i-1", "question": "q"}\n', encoding="utf-8")
+    text = VALID + f'\n[task]\nname = "fake"\n\n[dataset]\npath = "{items}"\n'
+
+    with pytest.raises(ConfigError, match=r"either \[prompt\] or \[task\]"):
+        load_plan(write(tmp_path, text), {})
+
+
+def test_a_task_needs_a_dataset(tmp_path: Path) -> None:
+    text = """\
+[task]
+name = "fake"
+
+[[models]]
+name = "a"
+adapter = "fake"
+scenario = "ok"
+"""
+
+    with pytest.raises(ConfigError, match=r"\[task\] needs a \[dataset\]"):
+        load_plan(write(tmp_path, text), {})
+
+
+def test_a_dataset_needs_a_task(tmp_path: Path) -> None:
+    items = tmp_path / "items_v1.jsonl"
+    items.write_text('{"item_id": "i-1"}\n', encoding="utf-8")
+    text = VALID + f'\n[dataset]\npath = "{items}"\n'
+
+    with pytest.raises(ConfigError, match=r"\[dataset\] needs a \[task\]"):
+        load_plan(write(tmp_path, text), {})
+
+
+def test_unknown_task_names_the_entry(tmp_path: Path) -> None:
+    items = tmp_path / "items_v1.jsonl"
+    items.write_text('{"item_id": "i-1"}\n', encoding="utf-8")
+    text = TASK_CONFIG.format(items=items).replace('name = "fake"', 'name = "nope"')
+
+    with pytest.raises(ConfigError, match=r"task entry 'nope': unknown task 'nope'"):
+        load_plan(write(tmp_path, text), {})
+
+
+def test_a_broken_dataset_is_a_task_error(tmp_path: Path) -> None:
+    items = tmp_path / "items_v1.jsonl"
+    items.write_text("not json\n", encoding="utf-8")
+
+    with pytest.raises(ConfigError, match=r"task entry 'fake': "):
+        load_plan(write(tmp_path, TASK_CONFIG.format(items=items)), {})
 
 
 @pytest.mark.parametrize(

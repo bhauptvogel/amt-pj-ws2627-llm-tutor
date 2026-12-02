@@ -5,6 +5,7 @@ import pytest
 from llmtutor.config import ConfigError
 from llmtutor.models import adapter_names, create_model
 from llmtutor.registry import Registry, RegistryError
+from llmtutor.tasks import create_task, task_names
 
 
 class Thing:
@@ -50,3 +51,12 @@ def test_create_model_unknown_adapter() -> None:
 def test_create_model_rejects_unknown_settings() -> None:
     with pytest.raises(ConfigError, match="unknown key"):
         create_model("fake", {"scenario": "ok", "extra": 1}, {})
+
+
+def test_builtin_and_fake_tasks_are_registered() -> None:
+    assert task_names() == ("bea2025", "fake")
+
+
+def test_create_task_unknown_task() -> None:
+    with pytest.raises(RegistryError, match="unknown task 'nope'"):
+        create_task("nope", {}, None)  # type: ignore[arg-type]

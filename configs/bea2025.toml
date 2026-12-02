@@ -1,0 +1,46 @@
+# BEA 2025 / MRBench conversations through the shared runner.
+#
+#   uv run llmtutor run --config configs/bea2025.toml
+#
+# One run directory per model entry, one call per conversation, and `responses.jsonl` in
+# the evaluation layer's input contract:
+#
+#   uv run python -m llmtutor.evaluation judge --config configs/judge-feedback.toml \
+#       --responses runs/<run-id>/responses.jsonl
+#
+# The development set has 300 conversations, so a full pass is 300 calls per model. For
+# the 20-conversation pilot slice, prepare it with
+# scripts/prepare_bea2025_pilot.py and point `[dataset] path` at the result.
+#
+# `references` is optional: it supplies the judge-only item fields (question, student
+# answer, hidden solution, final answer, error note). The checked-in reference file
+# covers five conversations, so the judge will refuse the other responses for missing
+# fields. Remove the setting to run without enriched references.
+
+[task]
+name = "bea2025"
+references = "data/raw/mrbench/references_v1.json"
+
+[dataset]
+path = "data/raw/mrbench/mrbench_v3_devset.json"
+
+[sampling]
+temperature = 0.0
+max_tokens = 256
+seed = 42
+
+[[models]]
+name = "qwen3-4b-local"
+adapter = "ollama"
+base_url = "http://localhost:11434"
+model = "qwen3:4b-instruct-2507-q4_K_M"
+num_ctx = 8192
+think = false
+
+[[models]]
+name = "qwen35-2b-local"
+adapter = "ollama"
+base_url = "http://localhost:11434"
+model = "qwen3.5:2b"
+num_ctx = 8192
+think = false

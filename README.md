@@ -9,9 +9,11 @@ Here models (hosted APIs and local open weights) sit behind one interface, and
 tasks, datasets and scoring methods plug in through config.
 
 **Status:** runnable scaffold. The model layer is real: one OpenAI-compatible adapter
-(configured for OpenRouter) behind a `Model` protocol and a name-based registry, a
-sequential runner with retries and run artefacts, and a small CLI. `tasks/` and
-`evaluation/` are still empty packages.
+(configured for OpenRouter), a native Ollama adapter, a `Model` protocol and a name-based
+registry, a sequential runner with retries and run artefacts, and a small CLI. The runner
+also executes dataset runs: a `[task]` plus a `[dataset]` makes one call per item and
+writes `responses.jsonl` for the judge. The task layer has the BEA 2025 / MRBench task and
+the evaluation layer has the LLM judge.
 
 ```sh
 uv sync
@@ -21,7 +23,13 @@ uv run pytest
 ```
 
 A run writes `runs/<run-id>/` with `manifest.json`, a copy of the config and
-`calls.jsonl` (one record per attempt).
+`calls.jsonl` (one record per attempt); a dataset run adds `responses.jsonl` for the
+judge.
+
+```sh
+uv run python -m llmtutor.evaluation judge --config configs/judge-feedback.toml \
+    --responses runs/<run-id>/responses.jsonl
+```
 
 ## Open questions
 

@@ -8,12 +8,15 @@ import tomllib
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from llmtutor.types import Message, Model
 
+if TYPE_CHECKING:
+    from llmtutor.tasks.registry import Task
+
 SLUG = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
-TOP_LEVEL_KEYS = frozenset({"prompt", "sampling", "dataset", "models"})
+TOP_LEVEL_KEYS = frozenset({"prompt", "task", "sampling", "dataset", "models"})
 PROMPT_KEYS = frozenset({"id", "version", "system", "user"})
 SAMPLING_KEYS = frozenset({"temperature", "max_tokens", "seed", "stop"})
 DATASET_KEYS = frozenset({"path"})
@@ -68,9 +71,21 @@ class ModelEntry:
 
 
 @dataclass(frozen=True, slots=True)
+class TaskEntry:
+    name: str
+    settings: Mapping[str, Any]
+
+
+@dataclass(frozen=True, slots=True)
 class ResolvedModel:
     entry: ModelEntry
     model: Model
+
+
+@dataclass(frozen=True, slots=True)
+class ResolvedTask:
+    entry: TaskEntry
+    task: Task
 
 
 @dataclass(frozen=True, slots=True)
@@ -78,7 +93,8 @@ class RunPlan:
     path: Path
     raw: bytes
     sha256: str
-    prompt: Prompt
+    prompt: Prompt | None
+    task: ResolvedTask | None
     sampling: Sampling
     dataset: Dataset | None
     models: tuple[ResolvedModel, ...]
@@ -102,13 +118,31 @@ def load_plan(path: Path, environ: Mapping[str, str]) -> RunPlan:
     if unknown:
         raise ConfigError(f"{path}: unknown top-level key(s): {', '.join(unknown)}")
 
-    prompt = _parse_prompt(document.get("prompt"), path)
+    task_entry = _parse_task(document.get("task"), path)
+    if task_entry is not None and "prompt" in document:
+        raise ConfigError(f"{path}: a run poses either [prompt] or [task], not both")
+
+    prompt = None if task_entry is not None else _parse_prompt(document.get("prompt"), path)
     sampling = _parse_sampling(document.get("sampling"), path)
     dataset = _parse_dataset(document.get("dataset"), path)
     entries = _parse_models(document.get("models"), path)
 
     from llmtutor.models.registry import create_model
     from llmtutor.registry import RegistryError
+
+    resolved_task = None
+    if task_entry is not None:
+        if dataset is None:
+            raise ConfigError(f"{path}: [task] needs a [dataset] block")
+        from llmtutor.tasks import create_task
+
+        try:
+            task = create_task(task_entry.name, task_entry.settings, dataset)
+        except (ConfigError, RegistryError, ValueError) as exc:
+            raise ConfigError(f"{path}: task entry {task_entry.name!r}: {exc}") from exc
+        resolved_task = ResolvedTask(entry=task_entry, task=task)
+    elif dataset is not None:
+        raise ConfigError(f"{path}: [dataset] needs a [task] block")
 
     resolved: list[ResolvedModel] = []
     for entry in entries:
@@ -123,6 +157,7 @@ def load_plan(path: Path, environ: Mapping[str, str]) -> RunPlan:
         raw=raw,
         sha256=hashlib.sha256(raw).hexdigest(),
         prompt=prompt,
+        task=resolved_task,
         sampling=sampling,
         dataset=dataset,
         models=tuple(resolved),
@@ -199,6 +234,18 @@ def _parse_dataset(value: Any, path: Path) -> Dataset | None:
         raw=raw,
         sha256=hashlib.sha256(raw).hexdigest(),
     )
+
+
+def _parse_task(value: Any, path: Path) -> TaskEntry | None:
+    """Read the optional [task] block; the rest of the table is the task's settings."""
+
+    if value is None:
+        return None
+    if not isinstance(value, dict):
+        raise ConfigError(f"{path}: [task] must be a table")
+    name = _require_str(value, "name", f"{path}: [task]")
+    settings = {key: item for key, item in value.items() if key != "name"}
+    return TaskEntry(name=name, settings=settings)
 
 
 def _parse_stop(value: Any, path: Path) -> tuple[str, ...]:

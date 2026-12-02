@@ -1,13 +1,23 @@
-"""A scripted `Model` implementation, registered as the `fake` adapter."""
+"""A scripted `Model` implementation and a scripted `Task`, registered as `fake`."""
 
 from __future__ import annotations
 
+import json
 from collections.abc import Mapping
 from typing import Any
 
 from llmtutor.config import ConfigError
 from llmtutor.models import register_adapter
-from llmtutor.types import ErrorKind, ModelError, ModelRequest, ModelResponse, Usage
+from llmtutor.tasks.registry import register_task
+from llmtutor.types import (
+    ErrorKind,
+    Item,
+    Message,
+    ModelError,
+    ModelRequest,
+    ModelResponse,
+    Usage,
+)
 
 OK = ModelResponse(
     text="hello",
@@ -39,7 +49,23 @@ SCENARIOS: dict[str, tuple[ModelResponse | BaseException, ...]] = {
     ),
     "auth": (ModelError(ErrorKind.AUTH, "bad key", status=401),),
     "provider": (ModelError(ErrorKind.PROVIDER, "overloaded", status=503),) * 3,
+    "provider_then_ok": (ModelError(ErrorKind.PROVIDER, "overloaded", status=503),) * 3 + (OK,),
+    "ok_twice": (OK, OK),
+    "no_content_then_ok": (
+        ModelResponse(
+            text=None,
+            model="fake-model",
+            finish_reason="length",
+            usage=None,
+            raw=None,
+        ),
+        OK,
+    ),
+    "ok_then_auth": (OK, ModelError(ErrorKind.AUTH, "bad key", status=401)),
+    "ok_then_interrupt": (OK, KeyboardInterrupt()),
+    "retry_then_ok_twice": (RATE_LIMIT, OK, OK),
     "contract_bug": (AssertionError("boom"),),
+    "contract_bug_then_ok": (AssertionError("boom"), OK),
     "interrupt": (KeyboardInterrupt(),),
 }
 
@@ -82,3 +108,42 @@ class FakeAdapter:
         if isinstance(outcome, BaseException):
             raise outcome
         return outcome
+
+
+@register_task("fake")
+class FakeTask:
+    """Poses each JSONL line as one item: `question` in, one record out."""
+
+    prompt_id = "fake-prompt"
+    prompt_version = 1
+
+    def __init__(self, items: tuple[Item, ...]) -> None:
+        self._items = items
+
+    @classmethod
+    def from_dataset(cls, entry: Mapping[str, Any], dataset: Any) -> FakeTask:
+        unknown = sorted(set(entry))
+        if unknown:
+            raise ConfigError(f"unknown setting(s) for task 'fake': {', '.join(unknown)}")
+        rows = [
+            json.loads(line) for line in dataset.raw.decode("utf-8").splitlines() if line.strip()
+        ]
+        return cls(tuple(Item(item_id=row["item_id"], payload=row) for row in rows))
+
+    def items(self) -> tuple[Item, ...]:
+        return self._items
+
+    def messages(self, item: Item) -> tuple[Message, ...]:
+        return (
+            Message("system", "fake task"),
+            Message("user", item.payload["question"]),
+        )
+
+    def record(self, item: Item, tutor_model: str, text: str) -> dict[str, Any]:
+        return {
+            "item_id": item.item_id,
+            "task": "feedback",
+            "tutor_model": tutor_model,
+            "tutor_response": text,
+            "item": {"question": item.payload["question"]},
+        }

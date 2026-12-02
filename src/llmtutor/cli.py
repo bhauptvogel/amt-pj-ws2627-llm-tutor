@@ -52,7 +52,13 @@ def _run(config: Path) -> int:
         if result.requested_model:
             header += f" ({result.requested_model})"
         print(header)
-        if result.status == "completed":
+        if result.counts is not None:
+            counts = result.counts
+            print(
+                f"{counts['items']} items: {counts['responses']} answered, "
+                f"{counts['failed']} failed"
+            )
+        elif result.status == "completed":
             print(result.text if result.text is not None else "(no content)")
 
     failed = [result for result in results if result.status != "completed"]

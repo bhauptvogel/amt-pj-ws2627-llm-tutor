@@ -21,8 +21,12 @@ prompt or metric.
 OpenAI-compatible adapter (configured for OpenRouter), a native Ollama adapter
 for local weights with a pinned context window and attested provenance, a
 name-based adapter registry, a sequential runner with retries and run artefacts,
-and a small CLI. `tasks/` and `evaluation/` are empty packages waiting for their
-owners; `data/` does not exist yet.
+and a small CLI. The runner also executes dataset runs: a `[task]` block plus a
+`[dataset]` makes one call per item, writes `responses.jsonl` for the judge and
+records the dataset hash and task identity in the manifest. The task layer has the
+BEA 2025 / MRBench loader and a runnable `bea2025` task; the evaluation layer has
+the LLM judge, criteria, templates and sanity checks. `data/` holds the synthetic
+feedback pilot and the MRBench development sets.
 
 ## Invariants
 
@@ -40,13 +44,13 @@ owners; `data/` does not exist yet.
 ## Layout
 
 ```
-configs/         run configs (TOML); smoke.toml is the reference example
+configs/         run configs (TOML); smoke.toml and bea2025.toml are the reference examples
 runs/            run artefacts, one directory per model entry (gitignored)
 src/llmtutor/    types, registry, config, runner, report, cli
-  models/        Model protocol, adapter registry, api.py (OpenAI-compatible, OpenRouter)
-  tasks/         empty package — Nermine's layer
-  evaluation/    empty package — Simon's layer
-tests/           offline by default; fakes.py scripts a fake adapter
+  models/        Model protocol, adapter registry, api.py (OpenAI-compatible), ollama.py
+  tasks/         task registry, MRBench loader and the BEA 2025 task — Nermine's layer
+  evaluation/    judge, criteria, prompts, responses, sanity — Simon's layer
+tests/           offline by default; fakes.py scripts a fake adapter and a fake task
 ```
 
 `material/` and `presentations/` are gitignored local material; never commit them.
@@ -57,6 +61,7 @@ tests/           offline by default; fakes.py scripts a fake adapter
 uv sync
 cp .env.example .env      # then add OPENROUTER_API_KEY
 uv run llmtutor run --config configs/smoke.toml
+uv run llmtutor run --config configs/bea2025.toml   # dataset run, needs local Ollama
 uv run pytest
 uv run ruff check --fix && uv run ruff format
 ```

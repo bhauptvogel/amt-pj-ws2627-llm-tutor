@@ -32,6 +32,29 @@ adapter = "fake"
 scenario = "ok"
 """
 
+DATASET_CONFIG = """\
+[task]
+name = "fake"
+
+[dataset]
+path = "{items}"
+
+[[models]]
+name = "a"
+adapter = "fake"
+scenario = "{scenario}"
+"""
+
+ITEMS = '{"item_id": "i-1", "question": "q1"}\n{"item_id": "i-2", "question": "q2"}\n'
+
+
+def write_dataset_config(tmp_path: Path, scenario: str) -> Path:
+    items = tmp_path / "items_v1.jsonl"
+    items.write_text(ITEMS, encoding="utf-8")
+    path = tmp_path / "dataset.toml"
+    path.write_text(DATASET_CONFIG.format(items=items, scenario=scenario), encoding="utf-8")
+    return path
+
 
 def write_config(tmp_path: Path, scenario: str, extra: str = "") -> Path:
     path = tmp_path / "smoke.toml"
@@ -119,20 +142,29 @@ def test_config_error_exits_two_before_any_artefact(
     assert not (tmp_path / "runs").exists()
 
 
-def test_dataset_config_exits_two_before_any_artefact(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    items = tmp_path / "items_v1.jsonl"
-    items.write_text('{"item_id": "fb-001"}\n', encoding="utf-8")
-    config = write_config(tmp_path, "ok", extra=f'\n[dataset]\npath = "{items}"\n')
+def test_dataset_run_prints_a_summary(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    config = write_dataset_config(tmp_path, "ok_twice")
 
     exit_code = cli.main(["run", "--config", str(config)])
 
     captured = capsys.readouterr()
-    assert exit_code == 2
-    assert captured.out == ""
-    assert "dataset runs are not implemented yet" in captured.err
-    assert not (tmp_path / "runs").exists()
+    assert exit_code == 0
+    assert captured.out == "== a\n2 items: 2 answered, 0 failed\n"
+    assert captured.err == ""
+    assert (tmp_path / "runs" / "20261107T153012Z-dataset-a" / "responses.jsonl").is_file()
+
+
+def test_dataset_run_with_a_failed_item_exits_one(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    config = write_dataset_config(tmp_path, "ok_then_auth")
+
+    exit_code = cli.main(["run", "--config", str(config)])
+
+    captured = capsys.readouterr()
+    assert exit_code == 1
+    assert captured.out == "== a\n2 items: 1 answered, 1 failed\n"
+    assert captured.err == "20261107T153012Z-dataset-a: auth: bad key\n"
 
 
 def test_missing_config_file_exits_two(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:

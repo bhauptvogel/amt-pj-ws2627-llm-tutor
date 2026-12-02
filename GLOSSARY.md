@@ -15,8 +15,8 @@ _Avoid_: Plugin manager, service locator
 ### Config
 
 **Run config**:
-The TOML file that selects one prompt, one shared sampling block and one or more model
-entries for a run.
+The TOML file that selects one prompt or one task with its dataset, one shared sampling
+block and one or more model entries for a run.
 _Avoid_: Experiment, job file
 
 **Model entry**:
@@ -29,7 +29,8 @@ identical for every model entry in a run.
 _Avoid_: Model parameters, hyperparameters, generation settings
 
 **Prompt**:
-The versioned system/user conversation a run poses to one model.
+The versioned system/user conversation a run poses to one model. A dataset run has no
+`[prompt]` block: its task owns the prompt, because the prompt differs per item.
 _Avoid_: Task, item, query
 
 **Prompt id**:
@@ -46,14 +47,39 @@ The SHA-256 of the raw run config, recorded with the copy that produced a run.
 _Avoid_: Checksum, fingerprint
 
 **Dataset**:
-The versioned JSONL file a run config points at; the core reads and hashes its bytes,
-the task layer owns the item schema and loads the items.
+The versioned file a run config points at; the core reads and hashes its bytes, the task
+layer owns the item schema and the loader.
 _Avoid_: Corpus, test set
 
 **Run plan**:
-The validated result of loading one run config: prompt, sampling, the optional dataset
-and one built model per entry, ready before any call is made.
+The validated result of loading one run config: prompt or task, sampling, the optional
+dataset and one built model per entry, ready before any call is made.
 _Avoid_: Config object, job, execution plan
+
+### Task layer
+
+**Task**:
+The seam a dataset run poses: it turns the dataset's bytes into items, one conversation
+per item, and one response record per answer.
+_Avoid_: Benchmark, plugin, dataset, loader
+
+**Task name**:
+The config string that selects which task serves a run.
+_Avoid_: Benchmark id, dataset type
+
+**Task settings**:
+The typed parameters one task needs from its `[task]` block, validated before any call.
+_Avoid_: Options, kwargs, parameters
+
+**Item**:
+One dataset record a task exposes: a stable `item_id` and the task's own payload, which
+the core never inspects.
+_Avoid_: Row, example, sample
+
+**Response record**:
+One line in a dataset run's `responses.jsonl`: one tutor answer plus the judge-only item
+fields, shaped as the evaluation layer's input contract.
+_Avoid_: Output, prediction
 
 ### Model layer
 
@@ -108,7 +134,8 @@ _Avoid_: Error code, error type
 ### Runs
 
 **Run**:
-One execution of a configured prompt against one model, recorded as an artefact.
+One execution of a configured prompt, or of a task over its dataset, against one model,
+recorded as an artefact.
 _Avoid_: Trial, job, experiment
 
 **Run id**:
@@ -116,16 +143,18 @@ The name of a run artefact: UTC start time, config stem and model entry.
 _Avoid_: Run name, experiment id
 
 **Run artefact**:
-The `runs/<run-id>/` directory holding one run's manifest, config copy and call records.
+The `runs/<run-id>/` directory holding one run's manifest, config copy, call records and,
+for a dataset run, response records.
 _Avoid_: Output, results, run directory
 
 **Manifest**:
-A run artefact's `manifest.json`, carrying provenance, resolved sampling and final status.
+A run artefact's `manifest.json`, carrying provenance, the prompt or task identity, the
+dataset hash, resolved sampling and final status.
 _Avoid_: Metadata, header
 
 **Call**:
-One request-response exchange the runner drives against one model; the scaffold
-makes exactly one call per run.
+One request-response exchange the runner drives against one model: one call for a prompt
+run, one per item for a dataset run.
 _Avoid_: Query, request (the request is only half of it)
 
 **Call record**:

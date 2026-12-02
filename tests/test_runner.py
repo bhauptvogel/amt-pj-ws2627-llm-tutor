@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 from datetime import UTC, datetime
 from pathlib import Path
@@ -53,6 +54,7 @@ MANIFEST_KEYS = (
     "finished_at",
     "config",
     "prompt",
+    "task",
     "model",
     "sampling",
     "dataset",
@@ -105,7 +107,7 @@ def summary(full: dict) -> dict:
 
 def expected_manifest(**overrides: object) -> dict:
     base = {
-        "artefact_version": 1,
+        "artefact_version": 2,
         "run_id": "20261107T153012Z-smoke-a",
         "status": "completed",
         "started_at": ISO,
@@ -115,6 +117,7 @@ def expected_manifest(**overrides: object) -> dict:
             "sha256": "CONFIG_HASH",
         },
         "prompt": {"id": "t", "version": 1},
+        "task": None,
         "model": {
             "entry": "a",
             "adapter": "fake",
@@ -310,17 +313,174 @@ scenario = "ok"
     assert calls(results[1].artefact)[0]["outcome"] == "ok"
 
 
-def test_dataset_runs_are_refused_until_the_item_loop(tmp_path: Path) -> None:
-    items = tmp_path / "items_v1.jsonl"
-    items.write_text('{"item_id": "fb-001"}\n', encoding="utf-8")
-    config = write_config(
-        tmp_path,
-        "ok",
-        extra=f'\n[dataset]\npath = "{items}"\n',
-    )
-    plan = load_plan(config, {})
+ITEMS = '{"item_id": "i-1", "question": "q1"}\n{"item_id": "i-2", "question": "q2"}\n'
 
-    with pytest.raises(runner.RunError, match="not implemented"):
+DATASET_CONFIG = """\
+[task]
+name = "fake"
+
+[dataset]
+path = "{items}"
+
+[sampling]
+temperature = 0.0
+max_tokens = 16
+seed = 7
+
+[[models]]
+name = "a"
+adapter = "fake"
+scenario = "{scenario}"
+"""
+
+
+def write_dataset_config(tmp_path: Path, scenario: str, items: str = ITEMS) -> Path:
+    items_path = tmp_path / "items_v1.jsonl"
+    items_path.write_text(items, encoding="utf-8")
+    path = tmp_path / "dataset.toml"
+    path.write_text(DATASET_CONFIG.format(items=items_path, scenario=scenario), encoding="utf-8")
+    return path
+
+
+def run_dataset(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, scenario: str, items: str = ITEMS
+) -> tuple[list[runner.RunResult], list[float]]:
+    sleeps: list[float] = []
+    monkeypatch.setattr(runner, "utcnow", lambda: FIXED)
+    monkeypatch.setattr(runner, "perf_counter", lambda: 0.0)
+    monkeypatch.setattr(runner, "uniform", lambda low, high: high)
+    monkeypatch.setattr(runner, "sleep", sleeps.append)
+    plan = load_plan(write_dataset_config(tmp_path, scenario, items), {})
+    return runner.run_plan(plan, tmp_path / "runs"), sleeps
+
+
+def jsonl(path: Path) -> list[dict]:
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line]
+
+
+def test_dataset_run_makes_one_call_per_item(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    results, sleeps = run_dataset(tmp_path, monkeypatch, "ok_twice")
+
+    assert sleeps == []
+    assert len(results) == 1
+    result = results[0]
+    assert (result.status, result.text) == ("completed", None)
+    assert result.counts == {"items": 2, "responses": 2, "failed": 0}
+
+    artefact = result.artefact
+    records = jsonl(artefact / "calls.jsonl")
+    assert [record["call_id"] for record in records] == ["call-0001", "call-0002"]
+    assert [record["item_id"] for record in records] == ["i-1", "i-2"]
+    assert [record["request"]["messages"][1]["content"] for record in records] == ["q1", "q2"]
+    assert {record["request"]["messages"][0]["content"] for record in records} == {"fake task"}
+
+    responses = jsonl(artefact / "responses.jsonl")
+    assert [record["item_id"] for record in responses] == ["i-1", "i-2"]
+    assert [record["tutor_response"] for record in responses] == ["hello", "hello"]
+    assert {record["task"] for record in responses} == {"feedback"}
+
+    full = manifest(artefact)
+    assert full["artefact_version"] == 2
+    assert full["prompt"] == {"id": "fake-prompt", "version": 1}
+    assert full["task"] == {"name": "fake", "settings": {}}
+    assert full["dataset"] == {
+        "path": str(tmp_path / "items_v1.jsonl"),
+        "sha256": hashlib.sha256(ITEMS.encode()).hexdigest(),
+        "items": 2,
+        "responses": 2,
+    }
+    assert full["counts"] == {"attempts": 2, "ok": 2, "errors": 0}
+    assert full["status"] == "completed"
+
+
+def test_dataset_retries_are_scoped_to_one_item(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    results, sleeps = run_dataset(tmp_path, monkeypatch, "retry_then_ok_twice")
+
+    assert sleeps == [1.0]
+    records = calls(results[0].artefact)
+    assert [(record["item_id"], record["attempt"]) for record in records] == [
+        ("i-1", 1),
+        ("i-1", 2),
+        ("i-2", 1),
+    ]
+    assert manifest(results[0].artefact)["counts"] == {"attempts": 3, "ok": 2, "errors": 1}
+    assert results[0].status == "completed"
+
+
+def test_dataset_continues_after_exhausted_retries(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    results, sleeps = run_dataset(tmp_path, monkeypatch, "provider_then_ok")
+
+    assert sleeps == [1.0, 2.0]
+    result = results[0]
+    assert result.status == "failed"
+    assert result.error_kind == "provider"
+    assert result.counts == {"items": 2, "responses": 1, "failed": 1}
+    assert len(jsonl(result.artefact / "responses.jsonl")) == 1
+    assert manifest(result.artefact)["counts"] == {"attempts": 4, "ok": 1, "errors": 3}
+
+
+def test_dataset_stops_the_loop_on_a_fatal_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    results, sleeps = run_dataset(tmp_path, monkeypatch, "ok_then_auth")
+
+    assert sleeps == []
+    result = results[0]
+    assert result.status == "failed"
+    assert result.error_kind == "auth"
+    assert result.counts == {"items": 2, "responses": 1, "failed": 1}
+    assert [record["item_id"] for record in calls(result.artefact)] == ["i-1", "i-2"]
+    assert len(jsonl(result.artefact / "responses.jsonl")) == 1
+
+
+def test_dataset_continues_after_one_malformed_answer(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    results, sleeps = run_dataset(tmp_path, monkeypatch, "contract_bug_then_ok")
+
+    assert sleeps == []
+    result = results[0]
+    assert result.status == "failed"
+    assert result.error_kind == "bad_response"
+    assert result.counts == {"items": 2, "responses": 1, "failed": 1}
+    assert [record["item_id"] for record in calls(result.artefact)] == ["i-1", "i-2"]
+
+
+def test_dataset_run_records_no_response_for_empty_text(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    results, _ = run_dataset(tmp_path, monkeypatch, "no_content_then_ok")
+
+    result = results[0]
+    assert result.status == "completed"
+    assert result.counts == {"items": 2, "responses": 1, "failed": 0}
+    assert [record["item_id"] for record in jsonl(result.artefact / "responses.jsonl")] == ["i-2"]
+
+
+def test_dataset_interrupt_aborts_the_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    with pytest.raises(KeyboardInterrupt):
+        run_dataset(tmp_path, monkeypatch, "ok_then_interrupt")
+
+    full = manifest(tmp_path / "runs" / "20261107T153012Z-dataset-a")
+    assert full["status"] == "aborted"
+    assert full["counts"] == {"attempts": 1, "ok": 1, "errors": 0}
+    assert full["dataset"]["responses"] == 1
+    assert full["error"] == {"kind": "aborted", "status": None, "message": "KeyboardInterrupt"}
+
+
+def test_an_empty_dataset_is_refused_before_any_artefact(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(runner, "utcnow", lambda: FIXED)
+    plan = load_plan(write_dataset_config(tmp_path, "ok", items="\n"), {})
+
+    with pytest.raises(runner.RunError, match="exposes no items"):
         runner.run_plan(plan, tmp_path / "runs")
 
     assert not (tmp_path / "runs").exists()

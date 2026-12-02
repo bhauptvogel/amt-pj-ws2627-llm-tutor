@@ -37,8 +37,8 @@ the judge, not to define the pilot schema.
 Files are versioned by name, never edited in place once a run has used them. A real edit
 means `items_v2.jsonl` and a config pointing at the new file. The config hash covers only
 the TOML bytes, so the dataset needs its own hash. It is computed when the plan loads and
-kept as `RunPlan.dataset.sha256`; the manifest does not record it yet, because dataset
-execution is not wired.
+kept as `RunPlan.dataset.sha256`; the manifest records it under `dataset.sha256` together
+with the item count and the number of response records written.
 
 Items are immutable. Correcting a typo is an edit and gets a new version; silently
 rewriting an item changes what an old run measured.
@@ -52,23 +52,29 @@ the consent question is settled.
 
 ## How configs reference this
 
-A run config may name one dataset:
+A run config poses either one `[prompt]` or one `[task]` with a `[dataset]`; never both.
 
 ```toml
+[task]
+name = "bea2025"
+references = "data/raw/mrbench/references_v1.json"   # optional judge-only fields
+
 [dataset]
-path = "data/pilot/feedback/items_v1.jsonl"
+path = "data/raw/mrbench/mrbench_v3_devset.json"
 ```
 
-`path` is the only key. It is read as written, relative to the working directory, once
-when the plan loads. A missing or empty file is a config error. The core keeps the bytes
-and the SHA-256 in `RunPlan.dataset`, so a task loader can read `dataset.raw` instead of
-the path and parse exactly the bytes the hash covers.
+`[task]` names the plugin that owns the item schema, the loader and the tutor prompt; the
+rest of its table is that task's settings, validated before any call. `[dataset] path` is
+the only key the core reads, relative to the working directory, once when the plan loads.
+A missing or empty file is a config error. The core keeps the bytes and the SHA-256 in
+`RunPlan.dataset`, so the task loader reads `dataset.raw` instead of the path and parses
+exactly the bytes the hash covers.
 
-The item schema, the loader and the tutor prompt belong to the task layer. The core only
-guarantees which bytes a run was pointed at. The pilot is single-turn: an item poses one
-question and one student answer, and `dialogue_context` stays optional and defaults to
-`None`.
+A dataset run writes one run artefact per model entry: `calls.jsonl` has one record per
+attempt per item, and `responses.jsonl` has one response record per answer in the
+evaluation layer's input contract. The item schema, the prompt and the judge-only item
+fields belong to the task layer; the core only guarantees which bytes a run was pointed
+at, and that every item got its call.
 
-The runner still makes one call per model, so a config with `[dataset]` is refused before
-any call. The item loop and the manifest entry are the next core change; until then
-`load_plan` is usable and the runner is not.
+The pilot is single-turn: an item poses one question and one student answer, and
+`dialogue_context` stays optional and defaults to `None`.
