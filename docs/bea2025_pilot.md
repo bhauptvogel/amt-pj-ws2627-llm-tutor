@@ -1,5 +1,31 @@
 # BEA 2025 Educational Benchmark Pilot
 
+> **Historical experiment**
+>
+> This document describes the original standalone BEA 2025
+> pilot, before consolidation with the shared evaluation layer.
+> Its experimental results are retained for transparency.
+>
+> The standalone judge, judge prompt and tutor execution
+> scripts have been retired from the active implementation.
+> Their historical versions remain available at Git revision
+> `e1ebd3943115df0ad9b87e4406a1e59e0398d151`.
+>
+> To reproduce the original experiments, create a separate
+> worktree:
+>
+> ```bash
+> git worktree add --detach ../llmtutor-historical-pilot \
+>     e1ebd3943115df0ad9b87e4406a1e59e0398d151
+> ```
+>
+> Run the reproduction instructions below from that worktree.
+> The current maintained integration is documented in
+> [bea2025_integration.md](bea2025_integration.md).
+>
+> The shared judge in `src/llmtutor/evaluation/` is now the
+> maintained evaluation implementation.
+
 ## 1. Objective
 
 This pilot investigates how language models perform as educational

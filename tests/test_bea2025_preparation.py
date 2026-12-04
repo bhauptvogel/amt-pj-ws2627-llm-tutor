@@ -2,14 +2,10 @@
 
 import json
 import random
-import runpy
-from pathlib import Path
 
 import pytest
 
-SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "prepare_bea2025_pilot.py"
-
-prepare_pilot = runpy.run_path(str(SCRIPT))["prepare_pilot"]
+from llmtutor.tasks.bea2025_preparation import prepare_pilot
 
 
 @pytest.fixture
