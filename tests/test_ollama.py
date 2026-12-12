@@ -73,6 +73,12 @@ REQUEST = ModelRequest(
     seed=7,
     stop=("END",),
 )
+SCHEMA = {
+    "type": "object",
+    "properties": {"label": {"enum": ["No", "Yes"]}},
+    "required": ["label"],
+    "additionalProperties": False,
+}
 
 
 def ok(body: dict[str, Any]) -> httpx.Response:
@@ -173,6 +179,22 @@ def test_optional_fields_are_omitted() -> None:
 
     sent = json.loads(next(r for r in seen if r.url.path == "/api/chat").content)
     assert sent["options"] == {"num_ctx": 8192, "temperature": 0.0}
+    assert "format" not in sent
+
+
+def test_response_schema_is_sent_as_the_top_level_format() -> None:
+    """Ollama constrains decoding with the top-level `format`, never an option."""
+
+    adapter, seen = build()
+    request = ModelRequest(
+        messages=(Message("user", "hello"),), temperature=0.0, response_schema=SCHEMA
+    )
+
+    adapter.generate(request)
+
+    sent = json.loads(next(r for r in seen if r.url.path == "/api/chat").content)
+    assert sent["format"] == SCHEMA
+    assert "format" not in sent["options"]
 
 
 def test_response_maps_to_the_contract() -> None:

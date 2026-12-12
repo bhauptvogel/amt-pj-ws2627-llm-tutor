@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
+from dataclasses import replace
 
 import httpx
 import pytest
@@ -100,6 +101,23 @@ def test_optional_fields_are_omitted() -> None:
         "messages": [{"role": "user", "content": "hello"}],
         "temperature": 0.0,
     }
+
+
+def test_response_schema_is_rejected_rather_than_dropped() -> None:
+    sent: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        sent.append(request)
+        return httpx.Response(200, json=BODY)
+
+    request = replace(REQUEST, response_schema={"type": "object"})
+
+    with pytest.raises(ModelError) as info:
+        adapter(handler).generate(request)
+
+    assert info.value.kind is ErrorKind.INVALID_REQUEST
+    assert "response_schema" in str(info.value)
+    assert sent == []
 
 
 def test_response_maps_to_the_contract() -> None:

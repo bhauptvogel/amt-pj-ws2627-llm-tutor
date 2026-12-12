@@ -21,13 +21,19 @@ class Message(NamedTuple):
 
 @dataclass(frozen=True, slots=True)
 class ModelRequest:
-    """The conversation and sampling settings that make up a single call."""
+    """The conversation, sampling settings and optional output schema of a single call.
+
+    `response_schema` is a JSON Schema the answer must match. An adapter whose provider can
+    enforce it must do so; one that cannot must reject the request rather than silently drop
+    the constraint and return free-form output.
+    """
 
     messages: tuple[Message, ...]
     temperature: float
     max_tokens: int | None = None
     seed: int | None = None
     stop: tuple[str, ...] = ()
+    response_schema: Mapping[str, Any] | None = None
 
 
 @dataclass(frozen=True, slots=True)

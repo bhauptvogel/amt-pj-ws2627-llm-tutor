@@ -43,6 +43,7 @@ REQUEST = {
     "max_tokens": 16,
     "seed": 7,
     "stop": ["END"],
+    "response_schema": None,
 }
 
 MANIFEST_KEYS = (
