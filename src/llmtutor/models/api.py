@@ -1,4 +1,9 @@
-"""The OpenAI-compatible chat-completions adapter, configured for OpenRouter."""
+"""The OpenAI-compatible chat-completions adapter, configured for OpenRouter.
+
+Structured outputs are not wired up: `response_format` support varies across the providers
+this adapter reaches, so a request carrying a `response_schema` is rejected as
+`INVALID_REQUEST` instead of dropping the constraint.
+"""
 
 from __future__ import annotations
 
@@ -93,6 +98,12 @@ class OpenAICompatibleAdapter:
         )
 
     def generate(self, request: ModelRequest) -> ModelResponse:
+        if request.response_schema is not None:
+            raise ModelError(
+                ErrorKind.INVALID_REQUEST,
+                "adapter 'openai_compatible' cannot enforce response_schema; the call was not "
+                "sent because dropping the schema would silently return free-form output",
+            )
         payload: dict[str, Any] = {
             "model": self._settings.model,
             "messages": [

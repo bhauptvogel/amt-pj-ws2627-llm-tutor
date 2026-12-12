@@ -83,6 +83,11 @@ _Avoid_: Prompt, when a single turn is meant
 The conversation and sampling settings that make up a single call.
 _Avoid_: Query, prompt parameters
 
+**Response schema**:
+The JSON Schema a call's answer must match, carried by a ModelRequest when the adapter can
+enforce it; an adapter that cannot must reject the call rather than drop the constraint.
+_Avoid_: Output format, structured output mode
+
 **ModelResponse**:
 One answer together with what the provider reported about how it produced it.
 _Avoid_: Completion, output

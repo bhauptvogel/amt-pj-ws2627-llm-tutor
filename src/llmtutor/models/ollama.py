@@ -17,6 +17,9 @@ not a constant: a 451-token prompt on gemma3:1b against num_ctx 32, 64, 128 and 
 19, 35, 67 and 131 prompt tokens; a 418-token prompt on qwen3:8b reported 18, 34, 66 and 130.
 Both were independent of `num_predict`, which is why `prompt_eval_count >= num_ctx` is not a
 usable signal. Re-measure before leaning on the half-window shape for another model.
+
+A request that carries a `response_schema` sends it to Ollama as the top-level `format`,
+which constrains decoding to that JSON Schema. This is the one adapter that enforces it.
 """
 
 from __future__ import annotations
@@ -170,7 +173,7 @@ class OllamaAdapter:
         if request.stop:
             options["stop"] = list(request.stop)
 
-        return {
+        payload: dict[str, Any] = {
             "model": self._settings.model,
             "messages": [
                 {"role": message.role, "content": message.content} for message in request.messages
@@ -180,6 +183,9 @@ class OllamaAdapter:
             "keep_alive": self._settings.keep_alive,
             "options": options,
         }
+        if request.response_schema is not None:
+            payload["format"] = dict(request.response_schema)
+        return payload
 
     def _probe(self) -> None:
         """Resolve the weights once: the daemon's version, digest and quantisation.

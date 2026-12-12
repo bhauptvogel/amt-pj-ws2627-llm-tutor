@@ -88,6 +88,9 @@ def request_record(request: ModelRequest) -> dict[str, Any]:
         "max_tokens": request.max_tokens,
         "seed": request.seed,
         "stop": list(request.stop),
+        "response_schema": (
+            dict(request.response_schema) if request.response_schema is not None else None
+        ),
     }
 
 
