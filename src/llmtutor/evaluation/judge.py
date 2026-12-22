@@ -6,6 +6,10 @@ judge call is retried on transport failures with jittered backoff and, separatel
 most `OUTPUT_RETRIES` times on output that is not schema-valid JSON; after that the
 response is marked `judge_error`, never dropped.
 
+With `response_schema = true` each call also carries its JSON Schema, for the adapter to
+enforce (Ollama sends it as `format`). An adapter that cannot enforce it rejects the call,
+so switch it on only for adapters that can.
+
 A judge run writes `runs/<run-id>/` with `manifest.json`, a copy of the config,
 `calls.jsonl` (one record per attempt) and `judgements.jsonl` (one record per response).
 """
@@ -53,7 +57,9 @@ CRITERIA_PER_CALL = ("all", "one")
 ABORTING = frozenset({ErrorKind.AUTH, ErrorKind.PAYMENT, ErrorKind.NOT_FOUND})
 
 TOP_LEVEL_KEYS = frozenset({"judge", "sampling", "model"})
-JUDGE_KEYS = frozenset({"task", "prompt_version", "criteria_per_call", "optional_criteria"})
+JUDGE_KEYS = frozenset(
+    {"task", "prompt_version", "criteria_per_call", "optional_criteria", "response_schema"}
+)
 FENCE = re.compile(r"^```(?:json)?[ \t]*\n(.*)\n```$", re.DOTALL)
 
 # Schema builders per task; the explanation and MCQ judges need their templates first.
@@ -69,6 +75,7 @@ class JudgeConfig:
     template: PromptTemplate
     criteria_per_call: str
     criteria: tuple[Criterion, ...]
+    response_schema: bool
     sampling: Sampling
     entry: ModelEntry
     model: Model
@@ -137,6 +144,10 @@ def load_judge_config(path: Path, environ: Mapping[str, str]) -> JudgeConfig:
         )
     criteria = tuple(c for c in rubric.criteria if not c.optional or c.name in optional)
 
+    enforce = judge.get("response_schema", False)
+    if not isinstance(enforce, bool):
+        raise ConfigError(f"{path}: [judge] 'response_schema' must be true or false")
+
     sampling = _parse_sampling(document.get("sampling"), path)
     entry = _parse_model(document.get("model"), path)
     try:
@@ -152,6 +163,7 @@ def load_judge_config(path: Path, environ: Mapping[str, str]) -> JudgeConfig:
         template=template,
         criteria_per_call=per_call,
         criteria=criteria,
+        response_schema=enforce,
         sampling=sampling,
         entry=entry,
         model=model,
@@ -305,6 +317,7 @@ def _judge_call(
         max_tokens=config.sampling.max_tokens,
         seed=config.sampling.seed,
         stop=config.sampling.stop,
+        response_schema=schema if config.response_schema else None,
     )
     call_id = f"{response.item_id}/{response.tutor_model}/{'+'.join(names)}"
     outcome = CallOutcome(criteria=names, status="judge_error", attempts=0, output_retries=0)
@@ -482,6 +495,7 @@ def _manifest(
         "prompt": {"version": config.template.version, "sha256": config.template.sha256},
         "schema_id": schema_id(config.rubric),
         "criteria_per_call": config.criteria_per_call,
+        "response_schema": config.response_schema,
         "judge": {
             "entry": config.entry.name,
             "adapter": config.entry.adapter,

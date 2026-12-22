@@ -8,9 +8,10 @@
 
 [judge]
 task = "feedback"
-prompt_version = 2
+prompt_version = 3
 criteria_per_call = "all"
 optional_criteria = []
+response_schema = false
 
 [sampling]
 temperature = 0.0
