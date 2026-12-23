@@ -225,6 +225,21 @@ def test_valid_judgement_is_recorded_with_provenance(tmp_path: Path) -> None:
     assert (result.artefact / "config.toml").read_bytes() == config.raw
 
 
+def test_schema_is_sent_only_when_the_config_asks_for_it(tmp_path: Path) -> None:
+    config, model = config_with(tmp_path, [answer(feedback_judgement())] * 2)
+    responses = load_responses(write_responses(tmp_path, "t1-0001"))
+
+    run_judge(config, responses, tmp_path / "runs")
+    assert model.requests[0].response_schema is None
+
+    result = run_judge(replace(config, response_schema=True), responses, tmp_path / "runs")
+    assert model.requests[1].response_schema == config.schema(config.criteria)
+    manifest = json.loads((result.artefact / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["response_schema"] is True
+    (call,) = read_jsonl(result.artefact / "calls.jsonl")
+    assert call["request"]["response_schema"] == config.schema(config.criteria)
+
+
 def test_invalid_output_is_retried_then_accepted(tmp_path: Path) -> None:
     broken = feedback_judgement()
     broken["criteria"]["coherence"]["label"] = "Mostly"
@@ -371,6 +386,7 @@ def test_response_missing_an_item_field_fails_before_any_call(tmp_path: Path) ->
         ("optional_criteria = []", 'optional_criteria = ["coherence"]', "may name only"),
         ('name = "judge"', 'name = "Judge Model"', "'name' must match"),
         ("[judge]", "[judge]\nshuffle = true", "unknown key(s): shuffle"),
+        ("[judge]", '[judge]\nresponse_schema = "yes"', "'response_schema' must be true"),
     ],
 )
 def test_bad_judge_configs_are_rejected(tmp_path: Path, old: str, new: str, message: str) -> None:
@@ -462,6 +478,19 @@ def test_command_rejects_bad_input_with_exit_two(
     assert code == 2
     assert capsys.readouterr().err.startswith("error:")
     assert not (tmp_path / "runs").exists()
+
+
+def test_v3_spells_out_criteria_as_an_object_keyed_by_name() -> None:
+    template = load_template(FEEDBACK, 3)
+    assert template.sha256 != load_template(FEEDBACK, 2).sha256
+    values = {**ITEM, "tutor_response": "x"}
+    _, user = template.messages(FEEDBACK.criteria, values)
+    output = user.content[user.content.index("## Output") :]
+    assert '"criteria" is an object keyed by criterion name, NOT a list' in output
+    assert '{"criteria": {"<criterion name>": {"evidence": "...", "reasoning": "..."' in output
+
+    _, diagnostic = template.messages((FEEDBACK.criterion("tutoring_move"),), values)
+    assert '"criteria"' not in diagnostic.content[diagnostic.content.index("## Output") :]
 
 
 def test_v2_puts_the_tutoring_move_in_its_own_section() -> None:
